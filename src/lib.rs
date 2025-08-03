@@ -2,7 +2,7 @@ use std::num::ParseIntError;
 
 // NOTE: Everything here assumes big endianess
 
-pub fn hex_to_bin(s: String) -> Result<Vec<u8>, ParseIntError> {
+pub fn hex_to_bytes(s: String) -> Result<Vec<u8>, ParseIntError> {
     let mut res: Vec<u8> = Vec::new();
     // Check if chars are valid hex chars
     // TODO: implement for style
@@ -21,6 +21,14 @@ pub fn hex_to_bin(s: String) -> Result<Vec<u8>, ParseIntError> {
 
     // return result
     Ok(res)
+}
+
+pub fn hex_to_bits(s: String) -> Result<Vec<bool>, ParseIntError> {
+    let bytes = match hex_to_bytes(s) {
+        Ok(b) => b,
+        Err(e) => return Err(e),
+    };
+    Ok(bytes_to_bits(&bytes))
 }
 
 pub fn byte_to_bits(input: u8) -> Vec<bool> {
@@ -60,7 +68,7 @@ fn bool_slice_to_u8(input: &[bool]) -> u8 {
     res
 }
 
-pub fn bin_to_base64(input: &Vec<u8>) -> String {
+pub fn bytes_to_base64(input: &Vec<u8>) -> String {
     // NOTE: see https://datatracker.ietf.org/doc/html/rfc4648#section-4 for details
 
     // Group bytes in 6-bit and pad accordingly
@@ -101,15 +109,37 @@ pub fn bin_to_base64(input: &Vec<u8>) -> String {
     output
 }
 
-pub fn hex_to_base64(input: String) -> String {
-    let bin = hex_to_bin(input).unwrap();
-    bin_to_base64(&bin)
+pub fn bytes_to_hex(input: Vec<u8>) -> String {
+    input.iter().map(|b| format!("{:02x}", b)).collect()
 }
 
-fn main() {
-    let s = String::from("ffeedd12");
-    hex_to_bin(s).unwrap();
-    byte_to_bits(0xaf);
+pub fn hex_to_base64(input: String) -> String {
+    let bin = hex_to_bytes(input).unwrap();
+    bytes_to_base64(&bin)
+}
+
+fn fixed_xor(input: Vec<u8>, key: Vec<u8>) -> Vec<u8> {
+    let it = input.iter().zip(key.iter());
+    let mut res: Vec<u8> = Vec::new();
+    for (b, k) in it {
+        res.push(b ^ k);
+    }
+    res
+}
+
+pub fn fixed_xor_hex(input: String, key: String) -> Result<String, ParseIntError> {
+    let in_bytes = match hex_to_bytes(input) {
+        Ok(b) => b,
+        Err(e) => return Err(e),
+    };
+    let key_bytes = match hex_to_bytes(key) {
+        Ok(b) => b,
+        Err(e) => return Err(e),
+    };
+
+    let res = String::from(bytes_to_hex(fixed_xor(in_bytes, key_bytes)));
+
+    Ok(res)
 }
 
 #[cfg(test)]
@@ -120,11 +150,11 @@ mod tests {
     fn test_hex_to_bin() {
         let s = String::from("ff");
         let e: Vec<u8> = vec![0xff];
-        let r = hex_to_bin(s).unwrap();
+        let r = hex_to_bytes(s).unwrap();
         assert_eq!(r, e);
         let s = String::from("0faeff00");
         let e: Vec<u8> = vec![0x0f, 0xae, 0xff, 0x00];
-        let r = hex_to_bin(s).unwrap();
+        let r = hex_to_bytes(s).unwrap();
         assert_eq!(r, e);
     }
 
@@ -168,12 +198,40 @@ mod tests {
     }
 
     #[test]
-    fn challenge() {
+    fn test_hex_to_bits() {
+        let hex = String::from("ffaaee");
+        let r = hex_to_bits(hex);
+        let e = vec![
+            true, true, true, true, true, true, true, true, true, false, true, false, true, false,
+            true, false, true, true, true, false, true, true, true, false,
+        ];
+        assert_eq!(r, Ok(e));
+    }
+
+    #[test]
+    fn test_bytes_to_hex() {
+        let bytes: Vec<u8> = vec![0xff, 0xa0, 0xee];
+        let e = String::from("ffa0ee");
+        let r = bytes_to_hex(bytes);
+        assert_eq!(r, e);
+    }
+
+    #[test]
+    fn challenge_base64() {
         let input = String::from(
             "49276d206b696c6c696e6720796f757220627261696e206c696b65206120706f69736f6e6f7573206d757368726f6f6d",
         );
         let e = String::from("SSdtIGtpbGxpbmcgeW91ciBicmFpbiBsaWtlIGEgcG9pc29ub3VzIG11c2hyb29t");
         let r = hex_to_base64(input);
         assert_eq!(r, e);
+    }
+
+    #[test]
+    fn challenge_fixed_xor_hex() {
+        let input = String::from("1c0111001f010100061a024b53535009181c");
+        let key = String::from("686974207468652062756c6c277320657965");
+        let e = String::from("746865206b696420646f6e277420706c6179");
+        let r = fixed_xor_hex(input, key);
+        assert_eq!(r, Ok(e));
     }
 }
