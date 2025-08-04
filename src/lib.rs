@@ -1,4 +1,5 @@
 use std::num::ParseIntError;
+mod fixed_xor_attack;
 
 // NOTE: Everything here assumes big endianess
 
